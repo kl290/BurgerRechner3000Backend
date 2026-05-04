@@ -1,0 +1,26 @@
+{
+    "bestellItem": [
+        {
+            "name": "Veggieburger",
+            "anzahl": 3,
+            "preis": 8
+        },
+        {
+            "name": "Baconburger",
+            "anzahl": 1,
+            "preis": 11
+        },
+        {
+            "name": "Hamburger",
+            "anzahl": 1,
+            "preis": 8
+        },
+        {
+            "name": "Pommes",
+            "anzahl": 2,
+            "preis": 3
+        }
+    ],
+
+    "gesamtPreis" :  43
+}
