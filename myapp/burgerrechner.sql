@@ -5,7 +5,7 @@ CREATE TABLE products
     product_id       CHAR(3)      NOT NULL PRIMARY KEY,
     product_name     CHAR(25)    NOT NULL,
     product_details  CHAR(110),    
-    product_kategory CHAR(15)     NOT NULL,
+    product_category CHAR(15)     NOT NULL,
     product_price    NUMERIC(4,2) NOT NULL
 
 ); 
