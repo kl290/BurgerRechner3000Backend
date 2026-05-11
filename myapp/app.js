@@ -1,121 +1,99 @@
 import express from 'express';
 import { nanoid } from 'nanoid/non-secure'
-import { Client } from "pg"
+import { Pool } from "pg"
 import cors from "cors"
 
 const app = express()
 const port = 3000
-function createDbClient() {
-  const client = new Client({
-    user: 'admin',
-    host: 'localhost',
-    database: 'burgerrechner',
-    password: 'admin',
-    port: 5432,
-  })
-  return client
-}
 
+const pool = new Pool({
+  user: 'admin',
+  host: 'localhost',
+  database: 'burgerrechner',
+  password: 'admin',
+  port: 5432,
+})
 
 app.use(cors({ origin: "http://localhost:5173" }))
 app.use(express.json())
 
 
-
-// 
-async function queryProdukte() {
-  const client = createDbClient()
-  await client.connect()
-  let products = []
-  const res = await client.query('SELECT * FROM products')
-  for (let i = 0; i < res.rows.length; i++) {
-    let zeile = res.rows[i]
-    products.push({
-      "id": zeile.product_id,
-      "name": zeile.product_name,
-      "kategorie": zeile.product_category,
-      "preis": zeile.product_price
-    })
-  }
-  await client.end()
-  return products
-}
-
-// Holt Produktdaten 
-app.get('/produkte', async (req, res) => {
-  res.setHeader("content-type", "application/json")
-  res.send(await queryProdukte())
+app.get("/produkte", async (req, res) => {
+  const result = await pool.query("SELECT * FROM products")
+  console.log(result.rows)
+  res.json(result.rows)
 })
 
 
+app.get("/produkte/:id", async (req, res) => {
+  const dbRes = await pool.query(
+    "SELECT * FROM products WHERE id = $1",
+    [req.params.id]
+  )
+  res.json(dbRes.rows[0])
+})
 
-// Nimmt Bestellung entgegen fügt Preis und Gesamtpreis hinzu
+
+// Fügt Nanoid zur Bestellung hinzu
+app.get("/id", async (req, res) => {
+  const result = nanoid(6)
+  res.json(result)
+})
+
+
 app.post("/bestellung", async (req, res) => {
-  const products = await queryProdukte();
+  console.log(req.body)
+  const result = await pool.query("SELECT * FROM products")
+  const einzelnesItem = result.rows
 
-  const warenkorbMitPreis = req.body.map(item => {
-    const produkt = products.find(p => p.name === item.name)
+  const items_mit_preis = Object.entries(req.body.items).map(([name, anzahl]) => {
+    const produkt = einzelnesItem.find(p => p.name === name)
+
     return {
-      ...item, preis: produkt.preis
+      name,
+      anzahl,
+      price: produkt.price
     }
   })
 
-
-  let gesamtPreis = 0;
-  for (const i of warenkorbMitPreis) {
-    gesamtPreis += i.preis * i.anzahl;
+  let gesamtPreis = 0
+  for (const i of items_mit_preis) {
+    gesamtPreis += i.price * i.anzahl
   }
 
-
-  const response = {
-    order_id: nanoid(6),
-    order_date: new Date().toLocaleString(),
-    total_amount: gesamtPreis,
-    status: "offen"
-  }
-
-  const frontend_response = {
-    ...response, bestellItem: warenkorbMitPreis
-  }
-
-  const client = createDbClient()
-  await client.connect()
-
-  await client.query(
-    `INSERT INTO orders (order_id, order_date, total_amount, status)
-   VALUES ($1, $2, $3, $4)`,
+  await pool.query(
+    `INSERT INTO orders (id, ordered_at, total_price, status)
+     VALUES ($1, null, $2, $3)
+     ON CONFLICT (id)
+     DO UPDATE SET total_price = $2`,
     [
-      response.order_id,
-      response.order_date,
-      response.total_amount,
-      response.status
+      req.body.id,
+      gesamtPreis,
+      "in Bearbeitung"
     ]
   )
-
-  await client.end()
-
-  console.log(response)
-  res.send(frontend_response)
-  // console.log("2 Response",frontend_response) 
-
+  res.send({
+    id: req.body.id,
+    total_price: gesamtPreis,
+    status: "in Bearbeitung",
+    items: items_mit_preis
+  })
 })
 
 
-
 app.post('/checkout', async (req, res) => {
+  console.log(req.body)
   const CheckoutId = req.body.order_id
 
-  const client = createDbClient()
-  await client.connect()
-
-  await client.query(
+  await pool.query(
     `UPDATE orders
-   SET status = 'abgeschlossen'
-   WHERE order_id = $1`,
-    [CheckoutId]
+   SET status = 'abgeschlossen',
+   ordered_at = $2
+   WHERE id = $1`,
+    [CheckoutId,
+      new Date().toLocaleString()
+    ]
   )
-  await client.end()
-
   // console.log(CheckoutId) || Test ob CheckoutId gleich der order_id
 })
 
