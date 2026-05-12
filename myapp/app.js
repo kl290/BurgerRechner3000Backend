@@ -20,7 +20,6 @@ app.use(express.json())
 
 app.get("/produkte", async (req, res) => {
   const result = await pool.query("SELECT * FROM products")
-  console.log(result.rows)
   res.json(result.rows)
 })
 
@@ -34,7 +33,6 @@ app.get("/produkte/:id", async (req, res) => {
 })
 
 
-// Fügt Nanoid zur Bestellung hinzu
 app.get("/id", async (req, res) => {
   const result = nanoid(6)
   res.json(result)
@@ -94,27 +92,26 @@ app.post('/checkout', async (req, res) => {
       new Date().toLocaleString()
     ]
   )
-  // console.log(CheckoutId) || Test ob CheckoutId gleich der order_id
 })
 
 
+app.post("/letztenBestellungen", async (req, res) => {
+  console.log(req.body)
+  const anzahl = req.body.anzahl
 
+  if (anzahl !== "alle") {
 
-
-// Gibt letzten 10 Bestellungen zurück
-app.post("/letztenBestellungen", (req, res) => {
-  const { wert } = req.body;
-
-  if (wert === "alle") {
-    let alleBestellungen = ArrayCheckoutBestellungen
-    res.send({ message: alleBestellungen })
+    const result = await pool.query(`SELECT * FROM orders WHERE status = 'abgeschlossen' ORDER BY ordered_at DESC LIMIT $1`, [anzahl]
+    )
+    return res.json({ message: result.rows })
   }
 
-  let letztenBestellungen = ArrayCheckoutBestellungen.slice(-wert)
-
-
-  res.send({ message: letztenBestellungen })
+  const result = await pool.query(`SELECT * FROM orders WHERE status = 'abgeschlossen' ORDER BY ordered_at DESC`)
+  return res.json({ message: result.rows })
 })
+
+
+
 
 
 
