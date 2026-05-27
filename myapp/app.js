@@ -41,6 +41,7 @@ app.get("/id", async (req, res) => {
 
 app.post("/bestellung", async (req, res) => {
   console.log(req.body)
+
   const result = await pool.query("SELECT * FROM products")
   const einzelnesItem = result.rows
 
@@ -50,6 +51,7 @@ app.post("/bestellung", async (req, res) => {
     return {
       name,
       anzahl,
+      product_id: produkt.id,
       price: produkt.price
     }
   })
@@ -61,7 +63,7 @@ app.post("/bestellung", async (req, res) => {
 
   await pool.query(
     `INSERT INTO orders (id, ordered_at, total_price, status)
-     VALUES ($1, null, $2, $3)
+     VALUES ($1, NOW(), $2, $3)
      ON CONFLICT (id)
      DO UPDATE SET total_price = $2`,
     [
@@ -70,6 +72,20 @@ app.post("/bestellung", async (req, res) => {
       "in Bearbeitung"
     ]
   )
+
+  for (const item of items_mit_preis) {
+    await pool.query(
+      `INSERT INTO order_items (order_id, product_id, quantity, price_at_order_time)
+       VALUES ($1, $2, $3, $4)`,
+      [
+        req.body.id,
+        item.product_id,
+        item.anzahl,
+        item.price
+      ]
+    )
+  }
+
   res.send({
     id: req.body.id,
     total_price: gesamtPreis,
@@ -89,19 +105,43 @@ app.post('/checkout', async (req, res) => {
    ordered_at = $2
    WHERE id = $1`,
     [CheckoutId,
-      new Date().toLocaleString()
+      new Date()
     ]
   )
 })
 
 
 app.post("/letztenBestellungen", async (req, res) => {
-  console.log(req.body)
+
   const anzahl = req.body.anzahl
 
   if (anzahl !== "alle") {
 
-    const result = await pool.query(`SELECT * FROM orders WHERE status = 'abgeschlossen' ORDER BY ordered_at DESC LIMIT $1`, [anzahl]
+    const result = await pool.query(`SELECT
+    o.id AS order_id,
+    o.ordered_at,
+    o.total_price,
+    o.status,
+
+    JSON_AGG(
+      JSON_BUILD_OBJECT(
+        'product_id', p.id,
+        'name', p.name,
+        'quantity', oi.quantity,
+        'price_at_order_time', oi.price_at_order_time
+      )
+    ) AS products
+
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  JOIN products p ON p.id = oi.product_id
+
+  WHERE o.status = 'abgeschlossen'
+
+  GROUP BY o.id, o.ordered_at, o.total_price, o.status
+
+  ORDER BY o.ordered_at DESC
+  LIMIT $1;`, [anzahl]
     )
     return res.json({ message: result.rows })
   }
