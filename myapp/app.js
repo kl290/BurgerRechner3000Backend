@@ -111,48 +111,6 @@ app.post('/checkout', async (req, res) => {
 })
 
 
-app.post("/letztenBestellungen", async (req, res) => {
-
-  const anzahl = req.body.anzahl
-
-  if (anzahl !== "alle") {
-
-    const result = await pool.query(`SELECT
-    o.id AS order_id,
-    o.ordered_at,
-    o.total_price,
-    o.status,
-
-    JSON_AGG(
-      JSON_BUILD_OBJECT(
-        'product_id', p.id,
-        'name', p.name,
-        'quantity', oi.quantity,
-        'price_at_order_time', oi.price_at_order_time
-      )
-    ) AS products
-
-  FROM orders o
-  JOIN order_items oi ON oi.order_id = o.id
-  JOIN products p ON p.id = oi.product_id
-
-  WHERE o.status = 'abgeschlossen'
-
-  GROUP BY o.id, o.ordered_at, o.total_price, o.status
-
-  ORDER BY o.ordered_at DESC
-  LIMIT $1;`, [anzahl]
-    )
-    return res.json({ message: result.rows })
-  }
-
-  const result = await pool.query(`SELECT * FROM orders WHERE status = 'abgeschlossen' ORDER BY ordered_at DESC`)
-  return res.json({ message: result.rows })
-})
-
-
-
-
 
 
 
